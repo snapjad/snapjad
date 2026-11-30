@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>تجربة الشاشة</title>
+  <!-- Typing "/tv" without the last slash on a remote must still find the files. -->
+  <base href="/tv/">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="test.css">
+</head>
+<body>
+  <div id="stage"></div>
+
+  <main id="card" class="page hidden">
+    <h1>تجربة الشاشة</h1>
+    <p id="summary"></p>
+    <ul id="rows"></ul>
+    <p id="agent" dir="ltr"></p>
+    <p class="note">بعد التجربة، صوّر هذه الصفحة. النتائج محفوظة على هذا التلفزيون فقط ولا تُرسل إلى أي مكان.</p>
+  </main>
+
+  <section id="start" class="page center">
+    <h1>تجربة الشاشة</h1>
+    <p>تعرض الصفحة فيديو تجريبيًا بلا صوت، ثم نتائج التجربة، وتكررهما.</p>
+    <button id="go" type="button">ابدأ بملء الشاشة</button>
+    <p id="countdown" class="note"></p>
+    <noscript>هذا المتصفح لا يشغّل الصفحة.</noscript>
+  </section>
+
+  <script src="test.js"></script>
+</body>
+</html>

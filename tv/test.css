@@ -1,0 +1,73 @@
+/* Old TV browsers are supported on purpose: no grid, no gap, no clamp, no inset. */
+@font-face {
+  font-family: "Readex Pro";
+  font-weight: 300 700;
+  src: url("fonts/readex-pro-arabic.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "Readex Pro";
+  font-weight: 300 700;
+  src: url("fonts/readex-pro-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font-family: "Readex Pro", Tahoma, sans-serif;
+}
+.hidden { display: none !important; }
+
+#stage, .page { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+#stage { background: #000; }
+#stage video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.page { padding: 2.4vw 5vw; overflow: auto; background: #0b1430; }
+.center { padding-top: 14vw; text-align: center; }
+h1 { margin-bottom: 1vw; font-size: 3vw; font-weight: 600; line-height: 1.4; }
+p { font-size: 1.7vw; line-height: 1.6; }
+.note { color: #b9c6e6; font-size: 1.35vw; }
+
+button {
+  margin: 2.4vw 0;
+  padding: 1.1vw 3vw;
+  border: .3vw solid #fff;
+  border-radius: .9vw;
+  background: #2348b8;
+  color: #fff;
+  font: 600 2vw "Readex Pro", Tahoma, sans-serif;
+  cursor: pointer;
+}
+button:focus, button:hover { background: #fff; color: #0b1430; outline: none; }
+
+#summary { margin-bottom: .8vw; font-weight: 600; }
+#summary.good { color: #7fe0b8; }
+#summary.bad { color: #ffc27d; }
+#rows { list-style: none; }
+#rows li { padding: .32vw 0; border-bottom: 1px solid #2b3a68; font-size: 1.5vw; line-height: 1.5; }
+#rows span { display: inline-block; width: 24vw; color: #b9c6e6; }
+#agent { margin: .7vw 0; color: #8ea0cf; font-size: 1vw; line-height: 1.4; text-align: left; word-wrap: break-word; }
+
+/* Someone checking the page on a phone first should be able to read it. */
+@media (max-width: 700px) {
+  .page { padding: 20px; }
+  .center { padding-top: 60px; }
+  h1 { font-size: 24px; }
+  p, button, #rows li { font-size: 16px; }
+  .note { font-size: 14px; }
+  #agent { font-size: 12px; }
+  #rows span { display: block; width: auto; }
+}
