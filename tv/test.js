@@ -63,7 +63,7 @@
 
   // ---------- what this browser can do ----------
 
-  function request(url, type, limit, done, progress) {
+  function request(url, type, limit, done) {
     var xhr = new XMLHttpRequest();
     var ended = false;
     function end(error, value) {
@@ -74,7 +74,6 @@
     xhr.open(type ? 'GET' : 'HEAD', url, true);
     if (type) xhr.responseType = type;
     xhr.timeout = limit;
-    if (progress) xhr.onprogress = function (event) { progress(event.loaded); };
     xhr.onload = function () {
       if (xhr.status === 200) end(null, xhr.response);
       else end('HTTP ' + xhr.status);
@@ -92,7 +91,7 @@
     });
   }
 
-  function saveVideo(video, done, progress) {
+  function saveVideo(video, done) {
     var savedUrl = 'saved/' + video.file;
 
     function fromNetwork() {
@@ -115,7 +114,7 @@
           problem('save: ' + cause);
           done();
         });
-      }, progress);
+      });
     }
 
     if (!window.caches) { fromNetwork(); return; }
@@ -171,12 +170,6 @@
 
   // ---------- video ----------
 
-  function frames(video) {
-    if (video.getVideoPlaybackQuality) return video.getVideoPlaybackQuality().totalVideoFrames;
-    if (typeof video.webkitDecodedFrameCount === 'number') return video.webkitDecodedFrameCount;
-    return -1; // this browser cannot say
-  }
-
   function createVideo() {
     var video = document.createElement('video');
     video.muted = true;
@@ -221,7 +214,6 @@
     video.onended = function () {
       measure();
       if (position < 8) end('ended after ' + position.toFixed(1) + 's');
-      else if (frames(video) === 0) end('no picture');
       else end(null);
     };
     video.onerror = function () {
@@ -284,10 +276,20 @@
     byId('notice-detail').textContent = detail || '';
   }
 
-  /** Prefers the saved copy, which needs no internet. If one way fails, tries the other. */
+  /**
+   * Plays from the plain address first: some TVs cannot play a saved copy ("blob:") at all.
+   * The saved copy is only a fallback, and is not fetched until it could be useful.
+   */
   function showForever() {
-    var useSaved = Boolean(savedBlob);
-    var attempt = 0;
+    var useSaved = false;
+    var saving = false;
+    var reasons = { direct: '', saved: '' };
+
+    function saveCopy(done) {
+      if (saving) { done(); return; }
+      saving = true;
+      saveVideo(SHOW, done);
+    }
 
     function open() {
       var blobUrl = useSaved ? URL.createObjectURL(savedBlob) : null;
@@ -297,7 +299,6 @@
       var playing = false;
       var ended = false;
       var timer;
-      attempt += 1;
 
       function fail(reason) {
         if (ended) return;
@@ -305,10 +306,18 @@
         clearInterval(timer);
         closeVideo(video);
         if (blobUrl) URL.revokeObjectURL(blobUrl);
-        problem((useSaved ? 'saved' : 'direct') + ' show: ' + reason);
-        notice('تعذّر تشغيل الفيديو. تتم إعادة المحاولة.', results.error);
-        if (savedBlob) useSaved = !useSaved;
-        setTimeout(open, RETRY_MS);
+        reasons[useSaved ? 'saved' : 'direct'] = reason;
+        problem('direct: ' + (reasons.direct || '-') + ' | saved: ' + (reasons.saved || '-'));
+        notice('تعذّر تشغيل الفيديو. تتم إعادة المحاولة.', results.error + ' | ' + browserVersion() + ' | ' + navigator.userAgent);
+        if (useSaved) {
+          useSaved = false;
+          setTimeout(open, RETRY_MS);
+          return;
+        }
+        saveCopy(function () {
+          useSaved = Boolean(savedBlob);
+          setTimeout(open, RETRY_MS);
+        });
       }
 
       video.loop = true;
@@ -321,21 +330,29 @@
         fail('error ' + cause.code + ' ' + (cause.message || ''));
       };
       stage.appendChild(video);
-      video.src = blobUrl || SHOW.file + '?show=' + openedAt + '-' + attempt;
+      video.src = blobUrl || SHOW.file;
       timer = setInterval(function () {
         var at = video.currentTime;
         if (at !== position && at > 0) { // going back to the start also counts as moving
           position = at;
           moved = now();
-          if (!playing && frames(video) !== 0) {
+          // Do not wait for a frame count: some TVs draw outside the browser and always say 0.
+          if (!playing) {
             playing = true;
             notice();
+            if (!useSaved) setTimeout(function () { if (!ended) saveCopy(function () {}); }, 30000);
           }
         }
         if (now() - moved > (playing ? FROZEN_MS : START_LIMIT_MS)) fail(playing ? 'stopped moving' : 'did not start');
       }, 500);
       var answer = video.play();
-      if (answer && answer.then) answer.then(null, function (cause) { fail(cause.name + ': ' + cause.message); });
+      if (answer && answer.then) {
+        answer.then(null, function (cause) {
+          if (cause.name === 'AbortError') return; // the checks above decide whether it recovers
+          // onerror explains a bad file better, so let it speak first.
+          setTimeout(function () { fail(cause.name + ': ' + cause.message); }, 300);
+        });
+      }
     }
 
     open();
@@ -445,9 +462,7 @@
       });
     } else {
       notice('جارٍ تجهيز الفيديو');
-      saveVideo(SHOW, showForever, function (loaded) {
-        notice('جارٍ تجهيز الفيديو', Math.min(100, Math.floor(loaded / SHOW.bytes * 100)) + '%');
-      });
+      showForever();
     }
   }
 

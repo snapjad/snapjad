@@ -37,6 +37,7 @@ html, body {
 
 .page { padding: 2.4vw 5vw; overflow: auto; background: #0b1430; }
 .center { padding-top: 14vw; text-align: center; }
+#notice-detail { word-wrap: break-word; }
 h1 { margin-bottom: 1vw; font-size: 3vw; font-weight: 600; line-height: 1.4; }
 p { font-size: 1.7vw; line-height: 1.6; }
 .note { color: #b9c6e6; font-size: 1.35vw; }

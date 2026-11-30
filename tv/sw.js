@@ -1,6 +1,6 @@
 // Lets the test page open without internet. Only covers this folder, and leaves the video
 // to the page itself.
-var SHELL = 'tv-test-shell-2';
+var SHELL = 'tv-test-shell-3';
 var FILES = ['./', 'test.css', 'test.js', 'fonts/readex-pro-arabic.woff2', 'fonts/readex-pro-latin.woff2'];
 
 self.addEventListener('install', function (event) {
