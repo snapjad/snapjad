@@ -42,7 +42,7 @@ p { font-size: 1.7vw; line-height: 1.6; }
 .note { color: #b9c6e6; font-size: 1.35vw; }
 
 button {
-  margin: 2.4vw 0;
+  margin: 2.4vw 1vw;
   padding: 1.1vw 3vw;
   border: .3vw solid #fff;
   border-radius: .9vw;
@@ -51,6 +51,7 @@ button {
   font: 600 2vw "Readex Pro", Tahoma, sans-serif;
   cursor: pointer;
 }
+button.second { border-color: #5a6fa8; background: #0b1430; }
 button:focus, button:hover { background: #fff; color: #0b1430; outline: none; }
 
 #summary { margin-bottom: .8vw; font-weight: 600; }

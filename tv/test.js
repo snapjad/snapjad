@@ -10,10 +10,11 @@
     return;
   }
 
-  var VIDEO = 'trial.mp4';
-  var VIDEO_BYTES = 147013;
+  // "show" repeats without stopping; "test" plays the short test video and counts results.
+  var SHOW = { file: 'video.mp4', bytes: 13143221, wait: 300000 };
+  var TEST = { file: 'trial.mp4', bytes: 145509, wait: 60000 };
+  var RETRY_MS = 3000;
   var MEDIA_CACHE = 'tv-test-media-1';
-  var SAVED_URL = 'saved/trial.mp4';
   var STORE_KEY = 'tv-test-1';
   var CARD_MS = 15000;
   var START_LIMIT_MS = 15000;
@@ -62,7 +63,7 @@
 
   // ---------- what this browser can do ----------
 
-  function request(url, type, limit, done) {
+  function request(url, type, limit, done, progress) {
     var xhr = new XMLHttpRequest();
     var ended = false;
     function end(error, value) {
@@ -73,6 +74,7 @@
     xhr.open(type ? 'GET' : 'HEAD', url, true);
     if (type) xhr.responseType = type;
     xhr.timeout = limit;
+    if (progress) xhr.onprogress = function (event) { progress(event.loaded); };
     xhr.onload = function () {
       if (xhr.status === 200) end(null, xhr.response);
       else end('HTTP ' + xhr.status);
@@ -84,16 +86,18 @@
 
   /** TVs often claim to be online when they are not, so really ask. */
   function checkOnline(done) {
-    request(VIDEO + '?check=' + now(), '', 6000, function (error) {
+    request(TEST.file + '?check=' + now(), '', 6000, function (error) {
       online = !error;
       done();
     });
   }
 
-  function saveVideo(done) {
+  function saveVideo(video, done, progress) {
+    var savedUrl = 'saved/' + video.file;
+
     function fromNetwork() {
-      request(VIDEO, 'arraybuffer', 60000, function (error, bytes) {
-        if (error || !bytes || bytes.byteLength !== VIDEO_BYTES) {
+      request(video.file, 'arraybuffer', video.wait, function (error, bytes) {
+        if (error || !bytes || bytes.byteLength !== video.bytes) {
           storage = 'failed';
           problem('save: ' + (error || 'wrong size'));
           done();
@@ -103,7 +107,7 @@
         storage = 'memory';
         if (!window.caches) { done(); return; }
         caches.open(MEDIA_CACHE).then(function (cache) {
-          return cache.put(SAVED_URL, new Response(savedBlob, { headers: { 'Content-Type': 'video/mp4' } }));
+          return cache.put(savedUrl, new Response(savedBlob, { headers: { 'Content-Type': 'video/mp4' } }));
         }).then(function () {
           storage = 'yes';
           done();
@@ -111,16 +115,16 @@
           problem('save: ' + cause);
           done();
         });
-      });
+      }, progress);
     }
 
     if (!window.caches) { fromNetwork(); return; }
     caches.open(MEDIA_CACHE).then(function (cache) {
-      return cache.match(SAVED_URL);
+      return cache.match(savedUrl);
     }).then(function (found) {
       return found ? found.blob() : null;
     }).then(function (blob) {
-      if (!blob || blob.size !== VIDEO_BYTES) { fromNetwork(); return; }
+      if (!blob || blob.size !== video.bytes) { fromNetwork(); return; }
       savedBlob = blob;
       storage = 'yes';
       done();
@@ -173,8 +177,27 @@
     return -1; // this browser cannot say
   }
 
-  function playVideo(url, done) {
+  function createVideo() {
     var video = document.createElement('video');
+    video.muted = true;
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('preload', 'auto');
+    return video;
+  }
+
+  /** TVs have very few video decoders, so let go of one before opening another. */
+  function closeVideo(video) {
+    video.onended = null;
+    video.onerror = null;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    if (video.parentNode) video.parentNode.removeChild(video);
+  }
+
+  function playVideo(url, done) {
+    var video = createVideo();
     var position = 0;
     var moved = now();
     var ended = false;
@@ -184,13 +207,7 @@
       if (ended) return;
       ended = true;
       clearInterval(timer);
-      video.onended = null;
-      video.onerror = null;
-      // TVs have very few video decoders, so let go of this one before the next video.
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-      if (video.parentNode) video.parentNode.removeChild(video);
+      closeVideo(video);
       done(error);
     }
 
@@ -201,10 +218,6 @@
       }
     }
 
-    video.muted = true;
-    video.setAttribute('muted', '');
-    video.setAttribute('playsinline', '');
-    video.setAttribute('preload', 'auto');
     video.onended = function () {
       measure();
       if (position < 8) end('ended after ' + position.toFixed(1) + 's');
@@ -246,7 +259,7 @@
   function playDirect(done) {
     if (online === false) { done(); return; }
     // The changing address makes sure this really comes over the network.
-    playVideo(VIDEO + '?round=' + openedAt + '-' + round, function (error) {
+    playVideo(TEST.file + '?round=' + openedAt + '-' + round, function (error) {
       if (!error) {
         results.directOk += 1;
         keep();
@@ -261,6 +274,71 @@
         done();
       });
     });
+  }
+
+  // ---------- showing one video without stopping ----------
+
+  function notice(title, detail) {
+    byId('notice').className = title ? 'page center' : 'page center hidden';
+    byId('notice-title').textContent = title || '';
+    byId('notice-detail').textContent = detail || '';
+  }
+
+  /** Prefers the saved copy, which needs no internet. If one way fails, tries the other. */
+  function showForever() {
+    var useSaved = Boolean(savedBlob);
+    var attempt = 0;
+
+    function open() {
+      var blobUrl = useSaved ? URL.createObjectURL(savedBlob) : null;
+      var video = createVideo();
+      var position = -1;
+      var moved = now();
+      var playing = false;
+      var ended = false;
+      var timer;
+      attempt += 1;
+
+      function fail(reason) {
+        if (ended) return;
+        ended = true;
+        clearInterval(timer);
+        closeVideo(video);
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+        problem((useSaved ? 'saved' : 'direct') + ' show: ' + reason);
+        notice('تعذّر تشغيل الفيديو. تتم إعادة المحاولة.', results.error);
+        if (savedBlob) useSaved = !useSaved;
+        setTimeout(open, RETRY_MS);
+      }
+
+      video.loop = true;
+      video.onended = function () { // a few old browsers ignore "loop"
+        video.currentTime = 0;
+        video.play();
+      };
+      video.onerror = function () {
+        var cause = video.error || {};
+        fail('error ' + cause.code + ' ' + (cause.message || ''));
+      };
+      stage.appendChild(video);
+      video.src = blobUrl || SHOW.file + '?show=' + openedAt + '-' + attempt;
+      timer = setInterval(function () {
+        var at = video.currentTime;
+        if (at !== position && at > 0) { // going back to the start also counts as moving
+          position = at;
+          moved = now();
+          if (!playing && frames(video) !== 0) {
+            playing = true;
+            notice();
+          }
+        }
+        if (now() - moved > (playing ? FROZEN_MS : START_LIMIT_MS)) fail(playing ? 'stopped moving' : 'did not start');
+      }, 500);
+      var answer = video.play();
+      if (answer && answer.then) answer.then(null, function (cause) { fail(cause.name + ': ' + cause.message); });
+    }
+
+    open();
   }
 
   // ---------- results card ----------
@@ -349,21 +427,28 @@
     });
   }
 
-  function begin() {
+  function begin(test) {
     if (started) return;
     started = true;
     results.opens += 1;
     keep();
     byId('start').className = 'page hidden';
-    card.className = 'page';
-    draw();
     stayAwake();
     prepareOfflinePage();
-    saveVideo(function () {
-      card.className = 'page hidden';
-      loop();
-    });
     setInterval(keep, 60000);
+    if (test) {
+      card.className = 'page';
+      draw();
+      saveVideo(TEST, function () {
+        card.className = 'page hidden';
+        loop();
+      });
+    } else {
+      notice('جارٍ تجهيز الفيديو');
+      saveVideo(SHOW, showForever, function (loaded) {
+        notice('جارٍ تجهيز الفيديو', Math.min(100, Math.floor(loaded / SHOW.bytes * 100)) + '%');
+      });
+    }
   }
 
   document.addEventListener('visibilitychange', function () {
@@ -374,22 +459,32 @@
   document.addEventListener('webkitfullscreenchange', fullScreenChanged);
   window.addEventListener('pagehide', function () { if (started) keep(); });
 
-  byId('go').onclick = function () {
+  byId('show').onclick = function () {
     askFullScreen();
-    begin();
+    begin(false);
+  };
+  byId('test').onclick = function () {
+    askFullScreen();
+    begin(true);
   };
   // Pressing OK later also turns full screen on, if the page started by itself.
-  document.addEventListener('click', function () { if (started && fullScreen !== 'yes') askFullScreen(); });
+  stage.addEventListener('click', function () { if (fullScreen !== 'yes') askFullScreen(); });
+  card.addEventListener('click', function () { if (fullScreen !== 'yes') askFullScreen(); });
   document.addEventListener('keydown', function (event) {
-    if (started && event.keyCode === 13 && fullScreen !== 'yes') askFullScreen();
+    if (started) {
+      if (event.keyCode === 13 && fullScreen !== 'yes') askFullScreen();
+    } else if (event.keyCode >= 37 && event.keyCode <= 40) { // the remote's arrows
+      event.preventDefault();
+      byId(document.activeElement === byId('show') ? 'test' : 'show').focus();
+    }
   });
 
-  byId('go').focus();
+  byId('show').focus();
   var left = AUTO_START_SEC;
   (function countdown() {
     if (started) return;
-    if (left <= 0) { begin(); return; }
-    byId('countdown').textContent = 'تبدأ وحدها بعد ' + left + ' ثانية، ولكن بلا ملء الشاشة.';
+    if (left <= 0) { begin(false); return; }
+    byId('countdown').textContent = 'يبدأ عرض الفيديو وحده بعد ' + left + ' ثانية، ولكن بلا ملء الشاشة.';
     left -= 1;
     setTimeout(countdown, 1000);
   }());
